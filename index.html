@@ -45,6 +45,13 @@ footer{padding:24px max(6vw,20px);background:#101b16}
 .world-ready main{position:relative}
 .extra-distance{display:none}
 .world-ready .extra-distance{display:block;height:1100svh}
+html.snap{scroll-snap-type:y mandatory}
+#paradas{position:absolute;top:0;left:0;width:1px;height:0;pointer-events:none}
+#paradas i{position:absolute;left:0;width:1px;height:1px;scroll-snap-align:start;scroll-snap-stop:always}
+#rotulo{position:fixed;z-index:3;left:50%;bottom:max(18px,4svh);transform:translate(-50%,8px);max-width:min(88vw,560px);
+  padding:.45em .9em;font:700 clamp(.85rem,2.4vw,1.05rem)/1.3 ui-monospace,monospace;text-align:center;color:#ffe3a5;
+  background:#24170fe6;border:3px solid #a97949;box-shadow:0 0 0 3px #120c08,4px 5px #0008;opacity:0;transition:opacity .35s,transform .35s;pointer-events:none}
+#rotulo.on{opacity:1;transform:translate(-50%,0)}
 .world-ready section{position:relative;min-height:108svh}
 .world-ready section>div,.world-ready article{
   position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;
@@ -53,7 +60,7 @@ footer{padding:24px max(6vw,20px);background:#101b16}
 </style>
 </head>
 <body>
-<canvas id="world" aria-hidden="true"></canvas><div class="shade" aria-hidden="true"></div>
+<canvas id="world" aria-hidden="true"></canvas><div id="rotulo" aria-live="polite"></div><div class="shade" aria-hidden="true"></div>
 
 <main>
 <section id="inicio"><div>Currículum de muestra</div></section>
@@ -474,6 +481,45 @@ T.mapa = tex(32, 24, (px, g, w, h) => {
   for (let i = 0; i < w; i++) { px(i, 0, '#5b3a1e'); px(i, h - 1, '#5b3a1e'); }
   for (let i = 0; i < h; i++) { px(0, i, '#5b3a1e'); px(w - 1, i, '#5b3a1e'); }
 }, false);
+// Monitor con planilla (otros puestos del juzgado).
+T.planilla = tex(16, 12, px => {
+  for (let y = 0; y < 12; y++) for (let x = 0; x < 16; x++) {
+    const grid = y > 2 && (x % 4 === 0 || y % 2 === 1);
+    px(x, y, y < 2 ? '#2f8a4a' : (grid ? '#c4c8cc' : '#f6f6f2'));
+  }
+  px(14, 0, '#e2574c');
+  for (const [x, y, c] of [[1, 4, '#f2c230'], [2, 4, '#f2c230'], [5, 6, '#e38f84'], [6, 6, '#e38f84'], [9, 8, '#8fc7e8'], [10, 8, '#8fc7e8'], [13, 10, '#9fd08a']]) px(x, y, c);
+}, false);
+// Colgadores de plástico: base clara, se tiñen de blanco o negro.
+T.percha = tex(4, 4, px => noisy(px, 4, 4, '#eeeeec', .08));
+// Parte trasera de la tele de 98": rejillas, tornillos y etiqueta.
+T.trasera = tex(16, 16, px => {
+  noisy(px, 16, 16, '#34363b', .12);
+  for (const y of [2, 4]) for (let x = 2; x < 14; x += 2) px(x, y, '#18191c');
+  for (const [x, y] of [[5, 8], [10, 8], [5, 12], [10, 12]]) px(x, y, '#0f1012');
+  for (let y = 12; y < 15; y++) for (let x = 12; x < 15; x++) px(x, y, '#d9d9d1');
+  px(12, 13, '#55555a'); px(13, 13, '#55555a');
+  for (let i = 0; i < 16; i++) { px(i, 0, '#1d1e21'); px(i, 15, '#1d1e21'); px(0, i, '#1d1e21'); px(15, i, '#1d1e21'); }
+}, false);
+// Vidrio quebrado del panel.
+T.vidrio = tex(4, 4, px => {
+  noisy(px, 4, 4, '#2a3340', .3);
+  px(1, 1, '#b9c9d8'); px(2, 2, '#8095a8');
+});
+// Trozo de pantalla rota: telaraña blanca y líneas de color de LCD dañado.
+T.lcdRota = tex(24, 14, (px, g, w, h) => {
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px(x, y, tone('#0e1118', .8 + rnd2() * .4));
+  for (const [x, c, y0, y1] of [[3, '#d43fd0', 0, 14], [4, '#33d1e0', 2, 11], [14, '#5be05b', 0, 9], [17, '#f2f2f2', 4, 14], [20, '#e0d33a', 0, 14], [21, '#d43fd0', 6, 12]]) {
+    for (let y = y0; y < y1; y++) px(x, y, c);
+  }
+  const ix = 9, iy = 6;
+  for (let k = 0; k < 9; k++) {
+    const a = k / 9 * Math.PI * 2 + rnd2() * .4, len = 5 + rnd2() * 9;
+    for (let r = 1; r < len; r++) px(Math.round(ix + Math.cos(a) * r), Math.round(iy + Math.sin(a) * r * .8), r < 4 ? '#f4f8fb' : '#9aa7b5');
+  }
+  for (let a = 0; a < 6.28; a += .5) px(Math.round(ix + Math.cos(a) * 3), Math.round(iy + Math.sin(a) * 2.4), '#c9d3dd');
+  px(ix, iy, '#ffffff'); px(ix + 1, iy, '#ffffff'); px(ix, iy + 1, '#ffffff');
+}, false);
 
 // Material Lambert con densidad de píxel constante: escala las UV por el tamaño
 // real de cada cara (leído de la matriz de instancia).
@@ -500,6 +546,9 @@ const M = {
   plastico: blockMaterial(T.plastico),
   refri: blockMaterial(T.refri, 0),
   carpeta: blockMaterial(T.carpeta, 0),
+  percha: blockMaterial(T.percha, 0),
+  trasera: blockMaterial(T.trasera, 0),
+  vidrio: blockMaterial(T.vidrio, 0),
   luz: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.25, 2.4) }),
   led: new THREE.MeshBasicMaterial({ color: new THREE.Color(3, .35, .25) }),
   pantalla: new THREE.MeshBasicMaterial({ color: '#9fd8ff' })
@@ -537,25 +586,79 @@ function caja(at, x, y, z, s = .6, abierta = false) {
   piece('carton', at, x, y, z, s, s * .62, s, tint);
   for (let i = 0; i < 3; i++) piece('tela', at, x + (rnd2() - .5) * .06, y + s * .62 + i * .07, z + (rnd2() - .5) * .06, s * .8, .07, s * .8, pick(ropa), (rnd2() - .5) * .3);
 }
+// Pantalla acostada en el suelo (plano horizontal mirando hacia arriba).
+function screenFlat(map, at, x, y, z, w, h, ry = 0, gain = 1) {
+  const m = at.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z))
+    .multiply(new THREE.Matrix4().makeRotationY(ry)).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
+  screen(map, m, 0, 0, 0, w, h, gain);
+}
+// Colgador de ropa: barra, dos diagonales y gancho, en su propio plano XZ
+// (gancho hacia −Z). rx/rz lo inclinan; con rx = π/2 queda vertical.
+const BLANCO = '#d6d6d2', NEGRO = '#2a2b2f';
+function percha(at, x, y, z, ry = 0, rx = 0, rz = 0, col = BLANCO) {
+  const base = at.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(1, 1, 1)));
+  const t = .032;
+  piece('percha', base, 0, 0, .1, .46, t, t, col);
+  piece('percha', base, -.11, 0, 0, .31, t, t, col, .735);
+  piece('percha', base, .11, 0, 0, .31, t, t, col, -.735);
+  piece('percha', base, 0, 0, -.13, t, t, .07, col);
+  piece('percha', base, .03, 0, -.175, .085, t, t, col);
+  piece('percha', base, .066, 0, -.152, t, t, .05, col);
+}
+// Montón en forma de loma: más alto al centro, inclinados al azar.
+function montonPerchas(at, cx, cz, r, n, alto) {
+  for (let i = 0; i < n; i++) {
+    const ang = rnd2() * Math.PI * 2, d = Math.sqrt(rnd2()) * r;
+    const y = .03 + alto * Math.max(0, 1 - (d / r) ** 2) * (.55 + .45 * rnd2());
+    percha(at, cx + Math.cos(ang) * d, y, cz + Math.sin(ang) * d, rnd2() * 6.3, (rnd2() - .5) * .7, (rnd2() - .5) * .7, rnd2() < .55 ? BLANCO : NEGRO);
+  }
+}
 
 // ------------------------------ BODEGA PARIS ------------------------------
 (function bodega() {
   const S = -109, at = place(center(S), S);
-  // Tele de 98" colgada sobre el cartel (≈2,17 × 1,22 m).
-  piece('plastico', at, 0, 4.3, -3.2, 2.32, 1.38, .1);
-  screen(T.tele98, at, 0, 4.99, -3.14, 2.17, 1.22, 1.05);
-  for (const sx of [-.75, .75]) piece('metal', at, sx, 5.68, -3.2, .05, 3, .05, '#55595e');
-  // Colgador con ropa (atrás a la izquierda).
+  // Tele de 98" (≈2,32 × 1,38 m) caída boca abajo y partida al medio:
+  // dos mitades en "carpa", vidrio por el suelo y un trozo de panel con la pantalla rota.
+  const tv = place(center(S) + .6, S - 2.2, .12);
+  const a = .13, hw = 1.16;
+  for (const s of [-1, 1]) piece('trasera', tv, s * (hw / 2 * Math.cos(a) + .07), hw / 2 * Math.sin(a) - .035, 0, hw, .07, 1.38, '#ffffff', 0, -s * a);
+  for (const s of [-1, 1]) piece('plastico', tv, s * 1.42, 0, (rnd2() - .5) * .3, .05, .05, 1.3, '#9a9da3', s * .25);  // marco desprendido
+  screenFlat(T.lcdRota, tv, 0, .012, 0, 1.2, .22, Math.PI / 2, .7);             // panel roto visible por la grieta
+  screenFlat(T.lcdRota, tv, 1.55, .03, .62, .38, .26, -.5, .78);                // trozo de pantalla suelto
+  piece('plastico', tv, 1.55, 0, .62, .4, .025, .27, '#ffffff', -.5);
+  screenFlat(T.lcdRota, tv, -1.45, .03, -.75, .26, .2, .9, .7);
+  piece('plastico', tv, -1.45, 0, -.75, .27, .025, .2, '#ffffff', .9);
+  for (let i = 0; i < 34; i++) {
+    const r = .85 + rnd2() * .9, ang = rnd2() * Math.PI * 2, s = .03 + rnd2() * .09;
+    piece(i % 4 ? 'vidrio' : 'pantalla', tv, Math.cos(ang) * r * 1.35, 0, Math.sin(ang) * r * .8, s, .012, s * (.4 + rnd2() * .8), '#ffffff', rnd2() * 3);
+  }
+  // Lo que quedó del soporte en el techo: barras, travesaño doblado y cable colgando.
+  for (const sx of [-.75, .75]) piece('metal', at, sx, 5.3, -3.2, .05, 3, .05, '#55595e');
+  piece('metal', at, -.1, 5.25, -3.2, 1.5, .06, .06, '#55595e', 0, .3);
+  piece('plastico', at, .35, 3.9, -3.12, .03, 1.4, .03);
+  // Perchero con ropa en colgadores blancos y negros (atrás a la derecha).
   for (const sx of [2.7, 5.1]) {
     piece('metal', at, sx, 0, -2.95, .07, 1.9, .07);
     piece('metal', at, sx, 0, -2.95, .07, .05, .7);
   }
   piece('metal', at, 3.9, 1.86, -2.95, 2.46, .05, .05);
-  for (let x = 2.85; x <= 4.96; x += .13) {
-    const len = .65 + rnd2() * .45;
-    piece('metal', at, x, 1.78, -2.95, .02, .1, .02);
-    piece('metal', at, x, 1.72, -2.95, .03, .03, .38);
-    piece('tela', at, x, 1.72 - len, -2.95, .1, len, .4, pick(ropa));
+  let n = 0;
+  for (let x = 2.85; x <= 4.96; x += .13, n++) {
+    const col = n % 3 === 1 ? NEGRO : BLANCO;
+    percha(at, x, 1.7, -2.95, Math.PI / 2, Math.PI / 2, 0, col);
+    if (n % 5 === 4) continue;                           // algunos colgadores vacíos
+    const len = .6 + rnd2() * .45;
+    piece('tela', at, x, 1.6 - len, -2.95, .1, len, .4, pick(ropa));
+  }
+  // Montones de colgadores en el suelo.
+  montonPerchas(at, 3.4, -1.75, .85, 70, .34);           // bajo el perchero
+  montonPerchas(at, -3.3, .9, .7, 45, .26);              // frente al cartel
+  montonPerchas(at, 5.55, 3.05, .55, 30, .22);           // detrás del pallet
+  montonPerchas(at, -3.9, -1.85, .6, 35, .24);           // junto a la tele con la piedra
+  for (let i = 0; i < 22; i++) {                        // sueltos por el piso, fuera del camino
+    const x = (rnd2() < .5 ? -1 : 1) * (2.1 + rnd2() * 3.6), z = -2.6 + rnd2() * 5.6;
+    percha(at, x, .02, z, rnd2() * 6.3, 0, 0, rnd2() < .55 ? BLANCO : NEGRO);
   }
   // Tele pequeña con una piedra en toda la pantalla, sobre dos cajas.
   caja(at, -2.6, 0, -2.9, .62);
@@ -597,40 +700,56 @@ function caja(at, x, y, z, s = .6, abierta = false) {
   piece('tabla', at, 0, 4.3, -3.2, 2.4, 1.66, .1, '#7a5236');
   screen(T.mapa, at, 0, 5.13, -3.14, 2.2, 1.46, .95);
   for (const sx of [-.85, .85]) piece('metal', at, sx, 5.96, -3.2, .05, 3, .05, '#55595e');
-  // Escritorio de madera mirando hacia la cámara.
-  const desk = place(center(S) - 4.1, S - 2.2, .22);
-  piece('tabla', desk, 0, .72, 0, 2.4, .08, 1.1);
-  for (const [lx, lz] of [[-1.1, -.45], [1.1, -.45], [-1.1, .45], [1.1, .45]]) piece('tabla', desk, lx, 0, lz, .1, .72, .1, '#8a6040');
-  piece('tabla', desk, 0, .12, .48, 2.2, .55, .06, '#8a6040');
-  // PC: monitor, teclado, torre.
-  piece('plastico', desk, .1, .8, -.15, .2, .05, .18);
-  piece('plastico', desk, .1, .85, -.15, .06, .2, .06);
-  piece('plastico', desk, .1, 1.0, -.18, .78, .5, .05);
-  screen(T.monitor, desk, .1, 1.25, -.152, .7, .42, 1.1);
-  piece('plastico', desk, .1, .8, .2, .5, .03, .16, '#bfc3c8');
-  piece('plastico', desk, 1.4, 0, 0, .24, .52, .5);
-  piece('led', desk, 1.4, .44, .255, .03, .03, .01);
-  // Martillo de juez y lámpara.
-  piece('tabla', desk, -.55, .8, .25, .3, .05, .05, '#5a3a22', .4);
-  piece('tabla', desk, -.42, .8, .2, .09, .09, .16, '#4a2e1a', .4);
-  piece('metal', desk, .85, .8, -.3, .05, .3, .05, '#c9a545');
-  piece('tabla', desk, .85, 1.08, -.3, .32, .12, .18, '#2f7a4a');
-  light('#ffd391', 8, 7, center(S) - 3.6, 2.1, S - 2.0);
-  // Pilas de papeles sobre el escritorio.
-  for (const [x, z, n] of [[-.85, -.25, 7], [-.55, -.3, 4], [-1.0, .15, 3], [.55, -.3, 5]]) {
-    for (let k = 0; k < n; k++) piece('papel', desk, x + (rnd2() - .5) * .05, .8 + k * .07, z + (rnd2() - .5) * .05, .3, .07, .4, '#d6d3cb', (rnd2() - .5) * .3);
+  // Puestos de trabajo: escritorio, PC, silla y papeles (mirando hacia la cámara).
+  function escritorio(x, z, ry, monitor, { juez = false, piso = true } = {}) {
+    const desk = place(center(S) + x, S + z, ry);
+    piece('tabla', desk, 0, .72, 0, 2.4, .08, 1.1);
+    for (const [lx, lz] of [[-1.1, -.45], [1.1, -.45], [-1.1, .45], [1.1, .45]]) piece('tabla', desk, lx, 0, lz, .1, .72, .1, '#8a6040');
+    piece('tabla', desk, 0, .12, .48, 2.2, .55, .06, '#8a6040');
+    // PC: monitor, teclado, torre.
+    piece('plastico', desk, .1, .8, -.15, .2, .05, .18);
+    piece('plastico', desk, .1, .85, -.15, .06, .2, .06);
+    piece('plastico', desk, .1, 1.0, -.18, .78, .5, .05);
+    screen(monitor, desk, .1, 1.25, -.152, .7, .42, 1.1);
+    piece('plastico', desk, .1, .8, .2, .5, .03, .16, '#bfc3c8');
+    piece('plastico', desk, 1.4, 0, 0, .24, .52, .5);
+    piece('led', desk, 1.4, .44, .255, .03, .03, .01);
+    if (juez) {
+      // Martillo de juez y lámpara con luz cálida.
+      piece('tabla', desk, -.55, .8, .25, .3, .05, .05, '#5a3a22', .4);
+      piece('tabla', desk, -.42, .8, .2, .09, .09, .16, '#4a2e1a', .4);
+      piece('metal', desk, .85, .8, -.3, .05, .3, .05, '#c9a545');
+      piece('tabla', desk, .85, 1.08, -.3, .32, .12, .18, '#2f7a4a');
+      const lamp = new THREE.Vector3(.6, 2.1, .3).applyMatrix4(desk);
+      light('#ffd391', 4, 6, lamp.x, lamp.y, lamp.z);
+    }
+    // Pilas de papeles sobre el escritorio (altura variable).
+    const pilas = juez ? [[-.85, -.25, 9], [-.55, -.3, 5], [-1.0, .15, 4], [.6, -.32, 6]]
+      : [[-.8, -.2, 4 + Math.floor(rnd2() * 8)], [-.45, -.3, 3 + Math.floor(rnd2() * 6)], [-1.0, .2, 2 + Math.floor(rnd2() * 4)], [.75, -.3, 5 + Math.floor(rnd2() * 7)], [.75, .2, 2 + Math.floor(rnd2() * 3)]];
+    for (const [px0, pz0, n] of pilas) {
+      for (let k = 0; k < n; k++) piece('papel', desk, px0 + (rnd2() - .5) * .05, .8 + k * .07, pz0 + (rnd2() - .5) * .05, .3, .07, .4, '#d6d3cb', (rnd2() - .5) * .3);
+    }
+    // Torres de expedientes en el suelo, al lado del escritorio.
+    if (piso) for (const [px0, pz0] of [[-1.55, .15], [-1.6, -.4]]) {
+      const n = 6 + Math.floor(rnd2() * 9);
+      for (let k = 0; k < n; k++) piece('papel', desk, px0 + (rnd2() - .5) * .06, k * .075, pz0 + (rnd2() - .5) * .06, .36, .075, .48, tone('#d6d2c9', .9 + rnd2() * .1), (rnd2() - .5) * .35);
+    }
+    // Silla detrás del escritorio.
+    piece('plastico', desk, 0, .42, -.95, .55, .08, .5);
+    piece('plastico', desk, 0, .5, -1.2, .55, .65, .08);
+    piece('metal', desk, 0, 0, -.95, .06, .42, .06, '#777');
   }
-  // Silla detrás del escritorio.
-  piece('plastico', desk, 0, .42, -.95, .55, .08, .5);
-  piece('plastico', desk, 0, .5, -1.2, .55, .65, .08);
-  piece('metal', desk, 0, 0, -.95, .06, .42, .06, '#777');
-  // Montañas de notificaciones judiciales (derecha).
-  for (const [cx0, cz0, peak, spread] of [[-1.9, -2.8, 20, .7], [4.9, -2.8, 15, .6], [-5.4, 2.7, 9, .5]]) {
+  escritorio(-4.0, -2.2, .1, T.monitor, { juez: true, piso: false });
+  escritorio(-1.4, -2.3, -.1, T.planilla);
+  escritorio(-4.4, 1.0, .5, T.monitor);
+  escritorio(2.8, -2.6, -.12, T.planilla, { piso: false });
+  // Montañas de notificaciones judiciales.
+  for (const [cx0, cz0, peak, spread] of [[-6.1, -2.4, 18, .4], [4.9, -2.8, 15, .6], [-5.4, 2.7, 9, .5], [-.3, -.9, 13, .55], [-2.6, 3.0, 10, .5], [1.9, -1.2, 8, .45]]) {
     for (let k = 0; k < peak; k++) {
       const r = spread * (1 - k / peak);
       piece('papel', at, cx0 + (rnd2() - .5) * r, k * .085, cz0 + (rnd2() - .5) * r, .5, .085, .68, tone('#d6d2c9', .92 + rnd2() * .08), (rnd2() - .5) * .5);
     }
-    for (let f = 0; f < 4; f++) piece('papel', at, cx0 + (rnd2() - .5) * 1.6, 0, cz0 + (rnd2() - .5) * 1.4, .34, .012, .46, '#d6d2c9', rnd2() * 3);
+    for (let f = 0; f < 5; f++) piece('papel', at, cx0 + (rnd2() - .5) * 1.6, 0, cz0 + (rnd2() - .5) * 1.4, .34, .012, .46, '#d6d2c9', rnd2() * 3);
   }
   // Estante con expedientes (pared izquierda).
   for (const y of [0, .6, 1.2, 1.8]) piece('tabla', at, -6.2, y, 0, .5, .06, 2.2, '#8a6040');
@@ -668,12 +787,14 @@ function lookShot(S, px, pz, tx, ty, tz, hold = .4) {
 function inspectShot(S, tx, ty, tz, dx, dz, base, width, hold = .4) {
   const look = new THREE.Vector3(center(S) + tx, ty, S + tz);
   const dir = new THREE.Vector2(dx, dz).normalize();
-  const d = Math.max(base, width / 2 / viewHalf() * 1.05);
+  // En vertical se acepta recortar un poco los bordes para que el objeto no quede diminuto.
+  const d = Math.max(base, width / 2 / viewHalf() * (camera.aspect < .85 ? .8 : 1.05));
   const p = new THREE.Vector3(look.x + dir.x * d, 1.7, look.z + dir.y * d);
   p.x = THREE.MathUtils.clamp(p.x, center(S) - 4.6, center(S) + 4.6);
   p.z = Math.min(p.z, S + 4.4);
   return { p, look, hold };
 }
+const tag = (shot, label) => Object.assign(shot, { label });
 const quatFor = (p, target) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(p, target, UP));
 let shots = [], items = [], totalS = 1, totalQ = 1;
 function buildRoute() {
@@ -681,13 +802,14 @@ function buildRoute() {
   shots = [];
   signs.forEach((_, i) => {
     if (i === 4) shots.push(
-      lookShot(J, .2, 3.3, 0, 5.0, -3.2),                    // juzgado: levanta la vista al mapa
-      inspectShot(J, -3.25, 1.0, -2.5, .3, 1, 3.0, 3.4));     // escritorio, PC y notificaciones
+      tag(lookShot(J, .2, 3.3, 0, 5.0, -3.2), 'Mapa con la región delimitada'),
+      tag(inspectShot(J, -2.9, .9, -1.0, .45, 1, 3.6, 4.6), 'Escritorios con PC y montañas de notificaciones'),
+      tag(inspectShot(J, -3.9, 1.05, -2.25, .25, 1, 1.9, 1.7), 'Mi puesto: PC, martillo y notificaciones'));
     if (i === 5) shots.push(
-      lookShot(B, .4, 3.3, 0, 4.9, -3.2),                    // bodega: tele de 98"
-      inspectShot(B, 4.1, .75, 2.2, -1, .3, 1.9, 1.6),       // cajas con pinchos y sensores, de cerca
-      inspectShot(B, 4.3, 1.1, -2.3, -.55, 1, 3.0, 3.0),     // colgador con ropa y refri
-      inspectShot(B, -2.6, 1.3, -2.9, .5, 1, 2.2, 1.6));     // tele con la piedra
+      tag(inspectShot(B, .6, .15, -2.2, -.15, 1, 2.6, 2.9), 'Tele de 98" boca abajo, rota'),
+      tag(inspectShot(B, 4.1, .75, 2.2, -1, .3, 1.9, 1.6), 'Cajas con pinchos y sensores'),
+      tag(inspectShot(B, 3.7, .75, -2.2, -.45, 1, 2.9, 3.2), 'Montones de colgadores, perchero y refri'),
+      tag(inspectShot(B, -2.6, 1.3, -2.9, .5, 1, 2.2, 1.6), 'Tele con una piedra en toda la pantalla'));
     shots.push(readShot(i));
   });
   shots.forEach(sh => { sh.q = quatFor(sh.p, sh.look); });
@@ -828,11 +950,13 @@ function render(time) {
   const elapsed = lastTime ? Math.min((time-lastTime)/1000,.065) : 1/60;
   lastTime = time;
   const remaining = goal - current;
-  // Máximo ~5,5 m/s (trote); se frena al acercarse.
-  const speed = Math.min(5.5, Math.abs(remaining) * 2.2 + .4);
+  // Máximo ~5,5 m/s en las salas y hasta 8,5 en túneles largos; se frena al acercarse.
+  const cap = 5.5 + 3 * THREE.MathUtils.clamp((Math.abs(remaining) - 6) / 10, 0, 1);
+  const speed = Math.min(cap, Math.abs(remaining) * 2.2 + .4);
   current = reduced.matches || Math.abs(remaining) < .002
     ? goal : current + Math.sign(remaining) * Math.min(Math.abs(remaining), speed * elapsed);
   const { gait: rawGait, phase } = poseAt(current);
+  showLabel(current === goal ? holdAt(current)?.label : '');
   const gait = reduced.matches ? 0 : rawGait;
   const stride = phase / 2.4 * Math.PI * 2;
   const swing = Math.sin(stride) * gait;
@@ -856,8 +980,33 @@ function render(time) {
     body.rotation.z = Math.sin(phase * 26) * emergence * .17;
   }
   composer.render();
-  if (!document.body.classList.contains("world-ready")) document.body.classList.add("world-ready");
+  if (!document.body.classList.contains("world-ready")) { document.body.classList.add("world-ready"); placeStops(); }
   if (current !== goal) schedule();
+}
+// Paradas: el scroll se detiene en cada objeto y cada cartel (un deslizamiento = un plano).
+const paradas = document.createElement('div');
+paradas.id = 'paradas';
+paradas.setAttribute('aria-hidden', 'true');
+document.body.append(paradas);
+function placeStops() {
+  const length = document.documentElement.scrollHeight - innerHeight;
+  // El primer y el último plano ya coinciden con el inicio y el final de la página.
+  const mids = items.filter(i => i.kind === 'hold').map(i => (i.s0 + i.s1) / 2 / totalS * length);
+  const tops = [0, ...mids.slice(1, -1), length];
+  paradas.replaceChildren(...tops.map(t => Object.assign(document.createElement('i'), { style: `top:${Math.round(t)}px` })));
+  document.documentElement.classList.add('snap');
+}
+const rotulo = document.getElementById('rotulo');
+let lastLabel = null;
+function holdAt(q) {
+  const it = items.find(i => q <= i.q1);
+  return it && it.kind === 'hold' ? shots[it.k] : null;
+}
+function showLabel(text = '') {
+  if (text === lastLabel) return;
+  lastLabel = text;
+  if (text) rotulo.textContent = text;
+  rotulo.classList.toggle('on', !!text);
 }
 function schedule() {
   if (!frame) frame = requestAnimationFrame(render);
@@ -867,6 +1016,7 @@ function resize() {
   camera.fov = camera.aspect < .85 ? 76 : 63;
   camera.updateProjectionMatrix();
   buildRoute();
+  if (document.body.classList.contains('world-ready')) placeStops();
   renderer.setSize(innerWidth,innerHeight,false);
   composer.setSize(innerWidth,innerHeight);
   schedule();
